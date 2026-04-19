@@ -1,0 +1,56 @@
+{
+  "actions": [],
+  "audit": [
+    {
+      "id": "aud_seed000001",
+      "at": "2026-04-19T12:00:00.000Z",
+      "kind": "gateway.boot",
+      "actor": "system",
+      "detail": "Authorized Agent Gateway initialized in mock mode",
+      "severity": "info"
+    }
+  ],
+  "connectors": [
+    {
+      "id": "conn_google_calendar",
+      "provider": "google",
+      "displayName": "Google Calendar",
+      "scopes": ["calendar.read", "calendar.events.read"],
+      "status": "connected",
+      "connectedUser": "demo.user@example.com",
+      "lastExchange": "2026-04-19T11:45:22.000Z"
+    },
+    {
+      "id": "conn_google_drive",
+      "provider": "google",
+      "displayName": "Google Drive",
+      "scopes": ["drive.file.read", "drive.metadata.read"],
+      "status": "connected",
+      "connectedUser": "demo.user@example.com"
+    },
+    {
+      "id": "conn_github",
+      "provider": "github",
+      "displayName": "GitHub",
+      "scopes": ["repo.issues.write", "repo.read"],
+      "status": "connected",
+      "connectedUser": "demo.user@example.com"
+    },
+    {
+      "id": "conn_microsoft_365",
+      "provider": "microsoft",
+      "displayName": "Microsoft 365",
+      "scopes": ["mail.read", "calendar.read"],
+      "status": "needs_reauth",
+      "connectedUser": "demo.user@example.com"
+    },
+    {
+      "id": "conn_salesforce",
+      "provider": "salesforce",
+      "displayName": "Salesforce",
+      "scopes": ["crm.records.read"],
+      "status": "disconnected",
+      "connectedUser": "demo.user@example.com"
+    }
+  ]
+}
