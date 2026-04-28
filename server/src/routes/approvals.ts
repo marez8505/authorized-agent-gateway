@@ -2,79 +2,113 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../db/store.js';
 import { exchangeForProviderToken } from '../services/tokenVault.js';
+import { requireAdmin } from '../services/auth.js';
 
 export const approvalsRouter = Router();
 
-approvalsRouter.get('/', (_req, res) => {
+const ID_RE = /^act_[A-Za-z0-9_-]{6,32}$/;
+
+approvalsRouter.get('/', requireAdmin, (_req, res) => {
   const pending = store.listActions().filter((a) => a.status === 'pending');
   res.json({ pending });
 });
 
-const decisionSchema = z.object({
-  decidedBy: z.string().default('demo.user@example.com'),
-});
+const decisionSchema = z.object({}).strict();
 
-approvalsRouter.post('/:id/approve', async (req, res) => {
+const inFlight = new Set<string>();
+
+approvalsRouter.post('/:id/approve', requireAdmin, async (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'invalid_id' });
   const parsed = decisionSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' });
-  const action = store.getAction(req.params.id);
+
+  const id = req.params.id;
+  if (inFlight.has(id)) {
+    return res.status(409).json({ error: 'in_progress' });
+  }
+  const action = store.getAction(id);
   if (!action) return res.status(404).json({ error: 'not_found' });
   if (action.status !== 'pending') {
     return res.status(409).json({ error: 'not_pending', status: action.status });
   }
 
-  const tx = await exchangeForProviderToken({
-    userSub: action.userSub,
-    connector: action.connector,
-    scopes: [action.scope],
-    actionId: action.id,
-  });
+  inFlight.add(id);
+  try {
+    const adminId = (req as any).adminId as string;
+    const claimed = store.updateAction(id, { status: 'auto_approved', decidedAt: new Date().toISOString(), decidedBy: adminId });
+    if (!claimed) return res.status(404).json({ error: 'not_found' });
 
-  const updated = store.updateAction(action.id, {
-    status: 'executed',
-    decidedAt: new Date().toISOString(),
-    decidedBy: parsed.data.decidedBy,
-    tokenExchange: {
-      mode: tx.mode,
-      exchangedAt: tx.exchangedAt,
-      scopes: tx.scopes,
-      expiresInSec: tx.expiresInSec,
-      tokenFingerprint: tx.tokenFingerprint,
-    },
-    executionResult: `Approved by ${parsed.data.decidedBy}; executed ${action.action} via ${action.connector}.`,
-  });
+    let tx;
+    try {
+      tx = await exchangeForProviderToken({
+        userSub: action.userSub,
+        connector: action.connector,
+        scopes: [action.scope],
+        actionId: action.id,
+      });
+    } catch (err) {
+      store.updateAction(id, { status: 'failed', executionResult: 'execution_error' });
+      store.appendAudit({
+        kind: 'execution.error',
+        actor: adminId,
+        detail: `Token exchange failed after approval for ${id}`,
+        severity: 'warn',
+        relatedActionId: id,
+      });
+      return res.status(502).json({ error: 'execution_failed' });
+    }
 
-  store.appendAudit({
-    kind: 'approval.granted',
-    actor: parsed.data.decidedBy,
-    detail: `Approved ${action.action} (risk=${action.risk}) for agent ${action.agentId}`,
-    severity: 'info',
-    relatedActionId: action.id,
-  });
+    const updated = store.updateAction(id, {
+      status: 'executed',
+      tokenExchange: {
+        mode: tx.mode,
+        exchangedAt: tx.exchangedAt,
+        scopes: tx.scopes,
+        expiresInSec: tx.expiresInSec,
+        tokenFingerprint: tx.tokenFingerprint,
+      },
+      executionResult: `Approved by ${adminId}; executed ${action.action} via ${action.connector}.`,
+    });
 
-  res.json({ action: updated });
+    store.appendAudit({
+      kind: 'approval.granted',
+      actor: adminId,
+      detail: `Approved ${action.action} (risk=${action.risk}) for agent ${action.agentId}`,
+      severity: 'info',
+      relatedActionId: id,
+    });
+
+    res.json({ action: updated });
+  } finally {
+    inFlight.delete(id);
+  }
 });
 
-approvalsRouter.post('/:id/deny', (req, res) => {
+approvalsRouter.post('/:id/deny', requireAdmin, (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'invalid_id' });
   const parsed = decisionSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' });
-  const action = store.getAction(req.params.id);
+
+  const id = req.params.id;
+  if (inFlight.has(id)) return res.status(409).json({ error: 'in_progress' });
+  const action = store.getAction(id);
   if (!action) return res.status(404).json({ error: 'not_found' });
   if (action.status !== 'pending') {
     return res.status(409).json({ error: 'not_pending', status: action.status });
   }
-  const updated = store.updateAction(action.id, {
+  const adminId = (req as any).adminId as string;
+  const updated = store.updateAction(id, {
     status: 'denied',
     decidedAt: new Date().toISOString(),
-    decidedBy: parsed.data.decidedBy,
-    executionResult: `Denied by ${parsed.data.decidedBy}.`,
+    decidedBy: adminId,
+    executionResult: `Denied by ${adminId}.`,
   });
   store.appendAudit({
     kind: 'approval.denied',
-    actor: parsed.data.decidedBy,
+    actor: adminId,
     detail: `Denied ${action.action} for agent ${action.agentId}`,
     severity: 'warn',
-    relatedActionId: action.id,
+    relatedActionId: id,
   });
   res.json({ action: updated });
 });

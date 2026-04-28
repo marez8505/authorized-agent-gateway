@@ -13,14 +13,22 @@ const SECRET = process.env.GATEWAY_SIGNING_SECRET ?? 'dev-secret';
 const AGENT_ID = process.env.LOCAL_AGENT_ID ?? 'openclaw-local-dev';
 const USER_SUB = process.env.DEMO_USER_SUB ?? 'auth0|demo-user-001';
 
-function sign({ agentId, action, scope, params, timestamp }) {
-  const body = `${agentId}|${action}|${scope}|${JSON.stringify(params)}|${timestamp}`;
+function canonicalize(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalize(value[k])).join(',') + '}';
+}
+
+function sign({ agentId, action, scope, params, timestamp, nonce }) {
+  const body = `${agentId}|${action}|${scope}|${canonicalize(params)}|${timestamp}|${nonce}`;
   return crypto.createHmac('sha256', SECRET).update(body).digest('hex');
 }
 
 async function request({ action, scope, connector, params }) {
   const timestamp = new Date().toISOString();
-  const signature = sign({ agentId: AGENT_ID, action, scope, params, timestamp });
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const signature = sign({ agentId: AGENT_ID, action, scope, params, timestamp, nonce });
   const res = await fetch(`${GATEWAY}/api/actions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-agent-id': AGENT_ID },
@@ -32,6 +40,7 @@ async function request({ action, scope, connector, params }) {
       connector,
       params,
       timestamp,
+      nonce,
       signature,
     }),
   });

@@ -28,10 +28,12 @@ async function main() {
     scope: 'calendar.read',
     params: { range: 'today' },
     timestamp: new Date().toISOString(),
+    nonce: 'smoke-nonce-1234',
   };
   const sig = sign(payload, 'dev-secret');
   if (sig.length !== 64) throw new Error('bad signature length');
 
+  process.env.AUTH0_CONNECTORS = 'google-calendar,google-drive,github,microsoft-365,stripe';
   const tx = await exchangeForProviderToken({
     userSub: 'auth0|smoke',
     connector: 'google-calendar',

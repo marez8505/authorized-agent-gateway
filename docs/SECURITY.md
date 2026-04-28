@@ -44,4 +44,20 @@
 |---|---|
 | Gateway server compromise | If the trusted zone is breached, all bets are off. Treat this like any other high-value service (secret manager, minimal surface, hardware-attested runtime). |
 | Social engineering of the approver | The approver sees `action`, `scope`, `agentId`, and risk. UX for binding message / context is deliberately minimal — a real deployment should show provider-side context. |
-| Replay within timestamp window | Signatures cover `timestamp`; a full replay protection layer (nonce + short TTL) is left as an explicit extension. |
+| Multi-instance horizontal scale | The replay-nonce cache and approval-in-flight lock are in-process; a multi-node deployment needs shared state (Redis). |
+
+## Adversarial audit
+
+A red-team / senior security engineer audit was performed against this codebase on 2026-04-28. See **[`SECURITY_AUDIT.md`](./SECURITY_AUDIT.md)** for the full report (vulnerability summary, detailed findings, attack chains, secure design recommendations).
+
+Highlights of controls added as a result of that audit (all on by default; tested):
+
+- **Replay protection.** Per-request `nonce` is part of the signed payload, with a configurable freshness window (default 5 min). Each `(agentId, nonce)` is single-use within the window.
+- **Admin-key auth on every privileged route.** Approve, deny, audit, dashboard, connectors, and policy now require a constant-time `x-admin-key` check; production refuses to boot without `ADMIN_API_KEY`.
+- **Double-execution lock.** Approval handler holds an in-process lock per action ID and atomically transitions status before performing the token exchange.
+- **Strict CORS, helmet, rate limiting.** Browser origins are allow-listed; helmet sets CSP / `X-Content-Type-Options` / `Referrer-Policy` / `frame-ancestors 'none'`; per-IP rate limits on `/api/actions` and `/api/approvals`.
+- **Canonical JSON in signing.** Object keys are sorted before HMAC, so equivalent params always produce the same signing string.
+- **Token-vault hardening.** Connector names are validated against an allow-list (`AUTH0_CONNECTORS`); mock mode requires explicit env in production.
+- **Input hygiene.** Strict regex/length bounds on `agentId`, `action`, `scope`, `connector`, `nonce`, `signature`; oversized `params` rejected (8 KB cap); ID format enforced on approval routes.
+- **Output hygiene.** Action signatures are truncated when listed; sensitive keys (`password`, `token`, `api_key`, …) inside `params` are redacted before being shown to the dashboard.
+- **No info disclosure.** `/health` no longer leaks mock-vs-live; Zod schema details are no longer reflected back in 400 responses; `x-powered-by` disabled.

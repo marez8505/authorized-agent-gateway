@@ -43,8 +43,14 @@ export interface Connector {
   lastExchange?: string;
 }
 
+const ADMIN_KEY = (import.meta as any).env?.VITE_ADMIN_API_KEY ?? '';
+
+function authHeaders(): Record<string, string> {
+  return ADMIN_KEY ? { 'x-admin-key': ADMIN_KEY, 'x-admin-id': 'dashboard' } : {};
+}
+
 async function get<T>(path: string): Promise<T> {
-  const r = await fetch(path);
+  const r = await fetch(path, { headers: authHeaders() });
   if (!r.ok) throw new Error(`GET ${path} → ${r.status}`);
   return r.json();
 }
@@ -52,7 +58,7 @@ async function get<T>(path: string): Promise<T> {
 async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error(`POST ${path} → ${r.status}`);

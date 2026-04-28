@@ -59,6 +59,16 @@ export interface PolicyDecision {
 }
 
 export function evaluate(action: string, scope: string): PolicyDecision {
+  if (typeof action !== 'string' || typeof scope !== 'string' ||
+      action.length === 0 || scope.length === 0 ||
+      action.length > 128 || scope.length > 128) {
+    return {
+      risk: 100,
+      decision: 'deny',
+      reason: 'Malformed action or scope.',
+    };
+  }
+
   const rule = policyRules.find((r) => r.match.action === action);
   const threshold = Number(process.env.HIGH_RISK_THRESHOLD ?? 70);
   const autoLow = (process.env.AUTO_APPROVE_LOW_RISK ?? 'true') === 'true';
@@ -78,6 +88,7 @@ export function evaluate(action: string, scope: string): PolicyDecision {
       reason: `Requested scope "${scope}" not permitted for action "${action}".`,
     };
   }
+  // High risk OR explicit requireApproval → human gate, regardless of autoLow.
   if (rule.requireApproval || rule.risk >= threshold) {
     return {
       risk: rule.risk,
@@ -86,6 +97,7 @@ export function evaluate(action: string, scope: string): PolicyDecision {
       reason: rule.rationale,
     };
   }
+  // Below threshold and not explicitly gated. Honour AUTO_APPROVE_LOW_RISK.
   return {
     risk: rule.risk,
     decision: autoLow ? 'allow' : 'require_approval',
