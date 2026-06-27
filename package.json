@@ -2,7 +2,7 @@
   "name": "authorized-agent-gateway",
   "version": "0.1.0",
   "private": true,
-  "description": "Security-focused intermediary gateway for restricted local AI agents — policy, approvals, audit, and Auth0 Token Vault integration.",
+  "description": "Security-focused intermediary gateway for restricted local AI agents \u2014 policy, approvals, audit, and Auth0 Token Vault integration.",
   "workspaces": [
     "server",
     "client"
@@ -19,7 +19,7 @@
     "agent:demo": "node scripts/agent-demo.mjs"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
+    "concurrently": "^10.0.3"
   },
   "engines": {
     "node": ">=20"
