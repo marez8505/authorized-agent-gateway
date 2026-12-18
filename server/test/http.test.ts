@@ -10,7 +10,7 @@ process.env.ALLOWED_ORIGINS = 'http://localhost:5173';
 process.env.AUTH0_CONNECTORS = 'google-calendar,github,stripe';
 
 const supertest = (await import('supertest')).default;
-const { app } = await import('../src/index.js');
+const { app, resolveHost } = await import('../src/index.js');
 const { _resetNonceCacheForTest } = await import('../src/services/signature.js');
 const { store } = await import('../src/db/store.js');
 
@@ -46,6 +46,12 @@ function makeRequest(overrides: Partial<any> = {}) {
 before(() => {
   store.reset();
   _resetNonceCacheForTest();
+});
+
+test('gateway defaults to loopback but supports an explicit host override', async () => {
+  assert.equal(resolveHost(undefined), '127.0.0.1');
+  assert.equal(resolveHost(''), '127.0.0.1');
+  assert.equal(resolveHost(' 0.0.0.0 '), '0.0.0.0');
 });
 
 test('rejects missing signature', async () => {
