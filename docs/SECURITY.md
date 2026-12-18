@@ -31,6 +31,7 @@
 | Input validation via zod on every POST | `server/src/routes/actions.ts`, `approvals.ts` |
 | Env-driven secrets, `.env` gitignored, `.env.example` shipped | repo root |
 | CORS with explicit allow-list (trivially extensible) | `server/src/index.ts` |
+| Loopback-only default network bind (`HOST` override is explicit) | `server/src/index.ts` |
 
 ## What this project does *not* claim
 

@@ -17,6 +17,12 @@ import { getAdminKey } from './services/auth.js';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
+// Keep the development/demo gateway reachable only from this machine unless an operator
+// explicitly chooses another interface for a trusted deployment topology.
+export function resolveHost(host: string | undefined = process.env.HOST): string {
+  return host?.trim() || '127.0.0.1';
+}
+const HOST = resolveHost();
 const isProd = process.env.NODE_ENV === 'production';
 
 // Fail-closed startup checks. In dev we warn; in prod we refuse to boot if
@@ -146,9 +152,9 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
 });
 
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
+  app.listen(PORT, HOST, () => {
     const mode = process.env.AUTH0_MOCK_MODE === 'true' ? 'MOCK' : 'LIVE';
-    console.log(`[aag] gateway listening on :${PORT} (Auth0 ${mode} mode, env=${isProd ? 'prod' : 'dev'})`);
+    console.log(`[aag] gateway listening on ${HOST}:${PORT} (Auth0 ${mode} mode, env=${isProd ? 'prod' : 'dev'})`);
   });
 }
 
