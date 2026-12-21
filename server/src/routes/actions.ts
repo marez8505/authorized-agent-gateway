@@ -16,7 +16,7 @@ const createSchema = z.object({
   action: z.string().min(1).max(128).regex(SAFE_STR),
   scope: z.string().min(1).max(128).regex(SAFE_STR),
   connector: z.string().min(1).max(64).regex(SAFE_STR),
-  params: z.record(z.unknown()).default({}),
+  params: z.record(z.string(), z.unknown()).default({}),
   timestamp: z.string().min(1).max(64),
   nonce: z.string().min(8).max(128),
   signature: z.string().min(16).max(256).regex(/^[0-9a-f]+$/i),
