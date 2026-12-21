@@ -8,6 +8,9 @@ export const approvalsRouter = Router();
 
 const ID_RE = /^act_[A-Za-z0-9_-]{6,32}$/;
 
+// Express types route params as string | string[]; ours are always single path segments.
+const paramId = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? '') : (v ?? ''));
+
 approvalsRouter.get('/', requireAdmin, (_req, res) => {
   const pending = store.listActions().filter((a) => a.status === 'pending');
   res.json({ pending });
@@ -18,11 +21,11 @@ const decisionSchema = z.object({}).strict();
 const inFlight = new Set<string>();
 
 approvalsRouter.post('/:id/approve', requireAdmin, async (req, res) => {
-  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'invalid_id' });
+  const id = paramId(req.params.id);
+  if (!ID_RE.test(id)) return res.status(400).json({ error: 'invalid_id' });
   const parsed = decisionSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' });
 
-  const id = req.params.id;
   if (inFlight.has(id)) {
     return res.status(409).json({ error: 'in_progress' });
   }
@@ -85,11 +88,11 @@ approvalsRouter.post('/:id/approve', requireAdmin, async (req, res) => {
 });
 
 approvalsRouter.post('/:id/deny', requireAdmin, (req, res) => {
-  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'invalid_id' });
+  const id = paramId(req.params.id);
+  if (!ID_RE.test(id)) return res.status(400).json({ error: 'invalid_id' });
   const parsed = decisionSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' });
 
-  const id = req.params.id;
   if (inFlight.has(id)) return res.status(409).json({ error: 'in_progress' });
   const action = store.getAction(id);
   if (!action) return res.status(404).json({ error: 'not_found' });
